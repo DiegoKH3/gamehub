@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Gestionar - ZoneGeek</title>
+<link rel="stylesheet" href="style.css">
+
+<script>
+const token = localStorage.getItem("token");
+if (!token) window.location.href = "login.html";
+</script>
+
+<style>
+.toast{
+    position:fixed;
+    bottom:25px;
+    right:25px;
+    background:#1e1e1e;
+    color:#fff;
+    padding:14px 22px;
+    border-radius:8px;
+    box-shadow:0 0 10px rgba(0,0,0,.4);
+    opacity:0;
+    transform:translateY(20px);
+    transition:.3s;
+    z-index:9999;
+    font-weight:600;
+}
+.toast.show{
+    opacity:1;
+    transform:translateY(0);
+}
+
+.image-picker{
+    display:grid;
+    grid-template-columns:repeat(auto-fill,90px);
+    gap:10px;
+    max-height:180px;
+    overflow:auto;
+    margin-bottom:10px;
+}
+.picker-item{
+    border:2px solid transparent;
+    border-radius:8px;
+    cursor:pointer;
+    overflow:hidden;
+    transition:.2s;
+}
+.picker-item img{
+    width:100%;
+    height:70px;
+    object-fit:cover;
+    display:block;
+}
+.picker-item.selected{
+    border:2px solid #00bfff;
+    transform:scale(1.05);
+}
+.image-preview{
+    margin-top:10px;
+    text-align:center;
+}
+.image-preview img{
+    max-width:100%;
+    max-height:220px;
+    border-radius:8px;
+    display:block;
+    margin:auto;
+}
+.modal-content{
+    width:900px;
+    max-width:95vw;
+    max-height:90vh;
+    overflow-y:auto;
+    overflow-x:hidden;
+    padding-right:10px;
+    box-sizing:border-box;
+}
+</style>
+</head>
+
+<body>
+
+<div id="toast" class="toast"></div>
+
+<header class="navbar">
+    <h1>⚙️ Gestionar</h1>
+    <div class="nav-actions">
+        <a href="admin.html" class="btn-outline btn-create">Crear</a>
+        <button onclick="logout()" class="btn-outline btn-logout">Cerrar sesión</button>
+    </div>
+</header>
+
+<main style="padding:20px;">
+    <h2>Reseñas</h2>
+    <div id="reviews" class="news-grid"></div>
+</main>
+
+<!-- MODAL EDITAR -->
+<div id="modal" class="modal hidden">
+    <div class="modal-content">
+        <h2>Editar Reseña</h2>
+        <form id="editForm">
+            <input type="hidden" id="editId">
+            <label>Título</label>
+            <input type="text" id="editTitulo" required>
+            <label>Descripción</label>
+            <input type="text" id="editDescripcion" required>
+            <label>Contenido</label>
+            <textarea id="editContenido" rows="5" required></textarea>
+            <label>Autor</label>
+            <input type="text" id="editAutor" required>
+            <label>Elegir imagen existente</label>
+            <div class="image-picker" id="editImagePicker"></div>
+            <p style="text-align:center;margin:8px 0;">o subir nueva</p>
+            <input type="file" id="editImagen">
+            <input type="hidden" id="editImagenExistente">
+            <div class="image-preview">
+                <img id="editPreview">
+            </div>
+            <div class="modal-actions">
+                <button type="submit">💾 Guardar</button>
+                <button type="button" onclick="cerrarModal()">Cancelar</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div id="confirmModal" class="modal hidden">
+  <div class="modal-content" style="max-width:420px;text-align:center">
+    <h3>¿Eliminar reseña?</h3>
+    <div style="margin-top:20px;display:flex;gap:10px;justify-content:center">
+      <button id="confirmYes" class="btn-delete">🗑 Sí, eliminar</button>
+      <button onclick="closeConfirm()" class="btn-edit">Cancelar</button>
+    </div>
+  </div>
+</div>
+
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+
+const API = "http://localhost:3000/api/reviews";
+
+function showToast(msg){
+    const t=document.getElementById("toast");
+    t.textContent=msg;
+    t.classList.add("show");
+    setTimeout(()=>t.classList.remove("show"),2500);
+}
+
+const modal = document.getElementById("modal");
+const confirmModal = document.getElementById("confirmModal");
+const reviewsContainer = document.getElementById("reviews");
+
+const editForm = document.getElementById("editForm");
+const editId = document.getElementById("editId");
+const editTitulo = document.getElementById("editTitulo");
+const editDescripcion = document.getElementById("editDescripcion");
+const editContenido = document.getElementById("editContenido");
+const editAutor = document.getElementById("editAutor");
+
+const picker = document.getElementById("editImagePicker");
+const preview = document.getElementById("editPreview");
+const inputFile = document.getElementById("editImagen");
+const inputExistente = document.getElementById("editImagenExistente");
+
+const confirmYes = document.getElementById("confirmYes");
+
+window.logout = () => {
+    showToast("👋 Sesión cerrada correctamente");
+    setTimeout(()=>{
+        localStorage.removeItem("token");
+        window.location.href = "login.html";
+    }, 1200);
+};
+
+function mostrarPreview(nombre){
+    preview.src = `http://localhost:3000/uploads/${nombre}`;
+}
+
+fetch("http://localhost:3000/api/uploads")
+.then(r=>r.json())
+.then(imgs=>{
+    imgs.forEach(nombre=>{
+        const div=document.createElement("div");
+        div.className="picker-item";
+        div.innerHTML=`<img src="http://localhost:3000/uploads/${nombre}">`;
+        div.onclick=()=>{
+            document.querySelectorAll(".picker-item")
+                .forEach(i=>i.classList.remove("selected"));
+            div.classList.add("selected");
+            inputFile.value="";
+            inputExistente.value=nombre;
+            mostrarPreview(nombre);
+        };
+        picker.appendChild(div);
+    });
+});
+
+inputFile.addEventListener("change",()=>{
+    const file=inputFile.files[0];
+    if(!file) return;
+    const reader=new FileReader();
+    reader.onload=e=> preview.src=e.target.result;
+    reader.readAsDataURL(file);
+    inputExistente.value="";
+});
+
+fetch(API)
+.then(r=>r.json())
+.then(data=>{
+    data.forEach(r=>{
+        const div=document.createElement("div");
+        div.className="card";
+        div.dataset.id=r.id;
+        div.dataset.contenido = r.contenido || "";
+        div.innerHTML=`
+        <div class="card-img">
+            <img src="http://localhost:3000/uploads/${r.imagen}">
+        </div>
+        <div class="card-content">
+            <h3>${r.titulo}</h3>
+            <p>${r.descripcion}</p>
+            <div class="meta">${r.autor}</div>
+            <button onclick="editar(${r.id})" class="btn-edit">Editar</button>
+            <button onclick="eliminar(${r.id})" class="btn-delete">Eliminar</button>
+        </div>`;
+        reviewsContainer.appendChild(div);
+    });
+});
+
+window.editar=id=>{
+    const card=document.querySelector(`.card[data-id='${id}']`);
+    editId.value=id;
+    editTitulo.value=card.querySelector("h3").textContent;
+    editDescripcion.value=card.querySelector("p").textContent;
+    editAutor.value=card.querySelector(".meta").textContent;
+    editContenido.value=card.dataset.contenido;
+    const nombre=card.querySelector("img").src.split("/uploads/")[1];
+    inputExistente.value=nombre;
+    mostrarPreview(nombre);
+    modal.classList.remove("hidden");
+};
+
+window.cerrarModal=()=>modal.classList.add("hidden");
+
+editForm.addEventListener("submit",e=>{
+    e.preventDefault();
+    const fd=new FormData();
+    fd.append("titulo",editTitulo.value);
+    fd.append("descripcion",editDescripcion.value);
+    fd.append("contenido",editContenido.value);
+    fd.append("autor",editAutor.value);
+
+    if(inputFile.files[0]){
+        fd.append("imagen",inputFile.files[0]);
+    }else{
+        fd.append("imagenExistente",inputExistente.value);
+    }
+
+    fetch(`${API}/${editId.value}`,{
+        method:"PUT",
+        headers:{Authorization:"Bearer "+token},
+        body:fd
+    }).then(()=>{
+        showToast("✅ Reseña actualizada correctamente");
+        setTimeout(()=>location.reload(),1200);
+    });
+});
+
+let delId;
+window.eliminar=id=>{
+    delId=id;
+    confirmModal.classList.remove("hidden");
+};
+
+confirmYes.onclick=()=>{
+    fetch(`${API}/${delId}`,{
+        method:"DELETE",
+        headers:{Authorization:"Bearer "+token}
+    }).then(()=>{
+        showToast("🗑 Reseña eliminada correctamente");
+        setTimeout(()=>location.reload(),1200);
+    });
+};
+
+window.closeConfirm=()=>confirmModal.classList.add("hidden");
+
+});
+</script>
+</body>
+</html>

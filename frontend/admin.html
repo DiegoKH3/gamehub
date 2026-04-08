@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Admin - ZoneGeek</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="navbar">
+    <h1>🎮 Panel Admin</h1>
+    <div class="nav-actions">
+        <a href="gestionar.html" class="btn-outline btn-manage">Gestionar</a>
+        <button onclick="logout()" class="btn-outline btn-logout">Cerrar sesión</button>
+    </div>
+</header>
+
+<main class="admin-container">
+    <h2>Crear Nueva Reseña</h2>
+
+    <form id="form" class="admin-form">
+
+        <label>Título</label>
+        <input type="text" name="titulo" required>
+
+        <label>Descripción corta</label>
+        <input type="text" name="descripcion" required>
+
+        <label>Contenido completo</label>
+        <textarea name="contenido" rows="6" required></textarea>
+
+        <label>Autor</label>
+        <input type="text" name="autor" required>
+
+        <!-- IMAGE PICKER -->
+        <label>Imagen</label>
+        <div id="imagePicker">
+            <img id="previewImg" class="hidden">
+            <span id="pickerText">Clic aquí para seleccionar imagen</span>
+        </div>
+        <input type="file" id="imageInput" accept="image/*" hidden>
+
+        <!-- IMÁGENES EXISTENTES -->
+        <label>O usar imagen ya subida</label>
+        <div class="image-picker" id="existentesPicker"></div>
+        <input type="hidden" id="imagenExistente" name="imagenExistente">
+
+        <button type="submit" id="btnPublicar">Publicar</button>
+    </form>
+</main>
+
+<div id="toast" class="toast"></div>
+
+<script>
+const token = localStorage.getItem("token");
+if (!token) window.location.href = "login.html";
+
+const form = document.getElementById("form");
+const btn = document.getElementById("btnPublicar");
+const imageInput = document.getElementById("imageInput");
+const imagePicker = document.getElementById("imagePicker");
+const previewImg = document.getElementById("previewImg");
+const pickerText = document.getElementById("pickerText");
+
+const existentesPicker = document.getElementById("existentesPicker");
+const imagenExistenteInput = document.getElementById("imagenExistente");
+
+fetch("http://localhost:3000/api/uploads", {
+    headers: {
+        "Authorization": "Bearer " + token
+    }
+})
+.then(res => {
+    if (!res.ok) throw new Error("No se pudieron cargar las imágenes");
+    return res.json();
+})
+.then(imagenes => {
+    imagenes.forEach(img => {
+        const item = document.createElement("div");
+        item.className = "picker-item";
+        item.innerHTML = `<img src="http://localhost:3000/uploads/${img}">`;
+
+        item.addEventListener("click", () => {
+            document.querySelectorAll("#existentesPicker .picker-item")
+                .forEach(i => i.classList.remove("selected"));
+
+            item.classList.add("selected");
+
+            mostrarPreview(`http://localhost:3000/uploads/${img}`);
+            imagenExistenteInput.value = img;
+            imageInput.value = "";
+        });
+
+        existentesPicker.appendChild(item);
+    });
+})
+.catch(err => {
+    console.error(err);
+    showToast("Error al cargar imágenes", true);
+});
+
+imagePicker.addEventListener("click", () => imageInput.click());
+
+function mostrarPreview(src){
+    previewImg.src = src;
+    previewImg.classList.remove("hidden");
+    imagePicker.classList.add("has-image");
+}
+
+imageInput.addEventListener("change", () => {
+    const file = imageInput.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = e => {
+        mostrarPreview(e.target.result);
+
+        imagenExistenteInput.value = "";
+        document.querySelectorAll("#existentesPicker .picker-item")
+            .forEach(i => i.classList.remove("selected"));
+    };
+    reader.readAsDataURL(file);
+});
+
+function showToast(msg, err=false){
+    const t = document.getElementById("toast");
+    t.textContent = msg;
+    t.classList.toggle("error", err);
+    t.classList.add("show");
+    setTimeout(() => t.classList.remove("show"), 2500);
+}
+
+function logout(){
+    localStorage.removeItem("token");
+    window.location.href = "login.html";
+}
+
+form.addEventListener("submit", async e=>{
+    e.preventDefault();
+    btn.disabled = true;
+    btn.textContent = "Publicando...";
+
+    const fd = new FormData();
+    fd.append("titulo", form.titulo.value);
+    fd.append("descripcion", form.descripcion.value);
+    fd.append("contenido", form.contenido.value);
+    fd.append("autor", form.autor.value);
+
+    if (imageInput.files.length > 0) {
+        fd.append("imagen", imageInput.files[0]);
+    } else if (imagenExistenteInput.value) {
+        fd.append("imagenExistente", imagenExistenteInput.value);
+    }
+
+    try{
+        const res = await fetch("http://localhost:3000/api/reviews", {
+            method: "POST",
+            headers: { "Authorization": "Bearer " + token },
+            body: fd
+        });
+
+        if (!res.ok) throw new Error("Error al publicar");
+
+        showToast("✅ Reseña publicada");
+        form.reset();
+        previewImg.classList.add("hidden");
+        imagePicker.classList.remove("has-image");
+        document.querySelectorAll("#existentesPicker .picker-item")
+            .forEach(i => i.classList.remove("selected"));
+    } catch(err) {
+        showToast(err.message, true);
+    } finally {
+        btn.disabled = false;
+        btn.textContent = "Publicar";
+    }
+});
+</script>
+
+</body>
+</html>

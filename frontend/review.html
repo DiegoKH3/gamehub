@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>ZoneGeek - Review</title>
+    <link rel="stylesheet" href="detalles.css">
+</head>
+<body>
+
+<header class="navbar">
+    <a href="index.html" class="logo-link">
+        <h1 class="logo">🎮 ZoneGeek</h1>
+    </a>
+</header>
+
+<main class="detail-container">
+    <div id="detail"></div>
+
+    <section class="related">
+        <h2>Noticias que te pueden gustar</h2>
+        <div id="related-container" class="related-grid"></div>
+    </section>
+</main>
+
+<footer class="footer">
+    <p>© 2026 ZoneGeek</p>
+
+    <div class="socials">
+        <a href="https://twitter.com" target="_blank">
+            <img src="https://cdn-icons-png.flaticon.com/512/733/733579.png" alt="Twitter">
+        </a>
+        <a href="https://instagram.com" target="_blank">
+            <img src="https://cdn-icons-png.flaticon.com/512/733/733558.png" alt="Instagram">
+        </a>
+        <a href="https://youtube.com" target="_blank">
+            <img src="https://cdn-icons-png.flaticon.com/512/1384/1384060.png" alt="YouTube">
+        </a>
+    </div>
+</footer>
+
+<script>
+const params = new URLSearchParams(window.location.search);
+const id = Number(params.get("id"));
+
+fetch("http://localhost:3000/api/reviews")
+    .then(res => res.json())
+    .then(data => {
+
+        const review = data.find(r => r.id === id);
+        const container = document.getElementById("detail");
+
+        if (!review) {
+            container.innerHTML = "<h2>No se encontró la reseña</h2>";
+            return;
+        }
+
+        container.innerHTML = `
+            <h1>${review.titulo}</h1>
+
+            <div class="meta">
+                ${review.autor} • ${new Date(review.fecha).toLocaleDateString()}
+            </div>
+
+            <img 
+                src="http://localhost:3000/uploads/${review.imagen}" 
+                class="detail-img"
+            >
+
+            <p class="detail-text">
+                ${review.contenido || "Sin contenido disponible"}
+            </p>
+        `;
+
+        const relatedContainer = document.getElementById("related-container");
+
+        const filtered = data.filter(r => r.id !== id);
+
+        const shuffled = filtered.sort(() => 0.5 - Math.random());
+
+        const selected = shuffled.slice(0, 3);
+
+        selected.forEach(r => {
+            const div = document.createElement("div");
+            div.classList.add("related-card");
+
+            div.innerHTML = `
+                <a href="review.html?id=${r.id}">
+                    <img src="http://localhost:3000/uploads/${r.imagen}">
+                    <div class="related-content">
+                        <h3>${r.titulo}</h3>
+                        <p>${r.descripcion || "Sin descripción disponible"}</p>
+                    </div>
+                </a>
+            `;
+
+            relatedContainer.appendChild(div);
+        });
+
+    })
+    .catch(() => {
+        document.getElementById("detail").innerHTML = "<h2>Error al cargar</h2>";
+    });
+</script>
+
+</body>
+</html>
