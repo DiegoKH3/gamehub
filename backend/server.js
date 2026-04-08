@@ -13,13 +13,14 @@ app.use("/uploads", express.static(path.join(__dirname, "uploads")));
 
 const reviewRoutes = require("./routes/reviews");
 const authRoutes = require("./routes/auth");
-
 const uploadsRoutes = require("./routes/uploads");
 
 app.use("/api/reviews", reviewRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/uploads", uploadsRoutes);
 
-app.listen(3000, () => {
-    console.log("Servidor en http://localhost:3000");
+const PORT = process.env.PORT || 3000;
+
+app.listen(PORT, () => {
+    console.log(`Servidor en puerto ${PORT}`);
 });
